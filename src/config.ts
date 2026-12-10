@@ -141,6 +141,10 @@ function normalizeClient(raw: unknown, index: number, hasPlatformPath: boolean, 
     if (typeof raw.allowLoad !== 'boolean') throw new ConfigError(`${where}: "allowLoad" трябва да е true или false`)
     if (raw.allowLoad) client.allowLoad = true
   }
+  if (raw.allowUpdateDb !== undefined) {
+    if (typeof raw.allowUpdateDb !== 'boolean') throw new ConfigError(`${where}: "allowUpdateDb" трябва да е true или false`)
+    if (raw.allowUpdateDb) client.allowUpdateDb = true
+  }
   return client
 }
 

@@ -9,7 +9,7 @@ import { readDumpObject } from './dump/read.js'
 import { resolveInside } from './dump/safe-path.js'
 import { DEFAULT_MAX_RESULTS, searchDump } from './dump/search.js'
 import { ClientBusyError, JobManager, type JobManagerOptions } from './jobs.js'
-import { assertLoadAllowed, dumpJob, loadJob, readDumpMeta, repoUpdateJob, updateAndDumpJob } from './operations.js'
+import { assertLoadAllowed, dumpJob, loadJob, readDumpMeta, repoUpdateJob, updateAndDumpJob, updateDbJob } from './operations.js'
 import type { ClientConfig, DesignerConfig, DumpMode, JobRecord } from './types.js'
 
 type Args = Record<string, unknown>
@@ -65,6 +65,7 @@ function describeClient(client: ClientConfig): Record<string, unknown> {
         }
       : null,
     allowLoad: client.allowLoad === true,
+    allowUpdateDb: client.allowUpdateDb === true,
   }
 }
 
@@ -170,15 +171,27 @@ export async function handleUpdateAndDump(args: Args): Promise<string> {
   return started(job, { requestedMode: mode })
 }
 
-export async function handleLoadConfig(args: Args): Promise<string> {
-  const config = loadConfig()
-  // Зареждането презаписва конфигурацията на базата, затова приблизително съвпадение на името не стига.
-  const client = requireClient(config, args.client)
-  if (!findClients(config, args.client as string).some((m) => m.exact)) {
+/** Клиентът за операция, която променя базата: приблизително съвпадение на името не стига. */
+function requireExactClient(config: DesignerConfig, value: unknown, tool: string): ClientConfig {
+  const client = requireClient(config, value)
+  if (!findClients(config, value as string).some((m) => m.exact)) {
     throw new Error(
-      `За load_config клиентът се подава точно (id, име или alias). "${args.client}" съвпада само приблизително с "${client.id}".`,
+      `За ${tool} клиентът се подава точно (id, име или alias). "${value}" съвпада само приблизително с "${client.id}".`,
     )
   }
+  return client
+}
+
+export async function handleUpdateDbConfig(args: Args): Promise<string> {
+  const config = loadConfig()
+  const client = requireExactClient(config, args.client, 'update_db_config')
+  const job = await getManager(config).start(updateDbJob(config, client))
+  return started(job)
+}
+
+export async function handleLoadConfig(args: Args): Promise<string> {
+  const config = loadConfig()
+  const client = requireExactClient(config, args.client, 'load_config')
   assertLoadAllowed(client)
 
   let list: LoadList | undefined
@@ -339,6 +352,7 @@ export const toolHandlers: Record<string, (args: Args) => Promise<string>> = {
   dump_config: safe(handleDumpConfig),
   update_and_dump: safe(handleUpdateAndDump),
   load_config: safe(handleLoadConfig),
+  update_db_config: safe(handleUpdateDbConfig),
   job_status: safe(handleJobStatus),
   cancel_job: safe(handleCancelJob),
   list_objects: safe(handleListObjects),
@@ -352,7 +366,7 @@ export const toolDefinitions = [
   {
     name: 'list_clients',
     description:
-      'Списък на клиентите от конфигурацията: id, име, aliases, вид на базата, версия на платформата, има ли хранилище, dumpDir, дата на последния експорт и разрешено ли е зареждане от файлове (allowLoad). Без пароли.',
+      'Списък на клиентите от конфигурацията: id, име, aliases, вид на базата, версия на платформата, има ли хранилище, dumpDir, дата на последния експорт и разрешено ли е зареждане от файлове (allowLoad) и обновяване на конфигурацията на БД (allowUpdateDb). Без пароли.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -415,7 +429,7 @@ export const toolDefinitions = [
   {
     name: 'load_config',
     description:
-      'Зарежда конфигурацията от файловете в dumpDir в основната конфигурация на базата (/LoadConfigFromFiles) — обратното на dump_config. Презаписва конфигурацията в базата. Без files зареждането е пълно; с files се зареждат само изброените файлове (-listFile), напр. променените по git status / git diff --name-only. Не обновява конфигурацията на БД и не пише в хранилище. Само за клиенти с allowLoad: true и без repository. Стартира задача и връща jobId.',
+      'Зарежда конфигурацията от файловете в dumpDir в основната конфигурация на базата (/LoadConfigFromFiles) — обратното на dump_config. Презаписва конфигурацията в базата. Без files зареждането е пълно; с files се зареждат само изброените файлове (-listFile), напр. променените по git status / git diff --name-only. Не обновява конфигурацията на БД (за това е update_db_config) и не пише в хранилище. Само за клиенти с allowLoad: true и без repository. Стартира задача и връща jobId.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -427,6 +441,16 @@ export const toolDefinitions = [
             'По избор: пътища спрямо dumpDir (файлове или папки) — зареждат се само те. За всяка форма автоматично се добавят XML на обекта-собственик и всички файлове на формата. Липсващите (изтрити) файлове се пропускат и се връщат в missing; изтриване на обект минава само с пълно зареждане.',
         },
       },
+      required: ['client'],
+    },
+  },
+  {
+    name: 'update_db_config',
+    description:
+      'Обновява конфигурацията на базата данни от основната конфигурация (/UpdateDBCfg) — същото като F7 в Конфигуратора. Преструктурира таблиците на базата и иска никой да не работи в нея. Пуска се само когато потребителят изрично го поиска, обикновено след load_config или repo_update. Само за клиенти с allowUpdateDb: true; клиентът се подава точно. Стартира задача и връща jobId.',
+    inputSchema: {
+      type: 'object',
+      properties: { client: clientParam },
       required: ['client'],
     },
   },

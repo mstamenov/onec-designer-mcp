@@ -37,7 +37,8 @@
       "infobase": { "file": "C:\\Bases\\ExampleGit" },
       "auth": { "user": "Admin", "password": "CHANGE_ME" },
       "dumpDir": "C:\\1C\\dumps\\example-git\\src",
-      "allowLoad": true
+      "allowLoad": true,
+      "allowUpdateDb": true
     }
   ]
 }

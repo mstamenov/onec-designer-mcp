@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   buildDumpArgs,
   buildLoadArgs,
+  buildUpdateDbArgs,
   buildRepoUpdateArgs,
   clientSecrets,
   formatCommand,
@@ -162,4 +163,16 @@ test('load със списък: -listFile е между папката и -Forma
     '/Out',
     LOG,
   ])
+})
+
+test('update db: само /UpdateDBCfg след връзката, паролата е маскирана', () => {
+  const { args, maskedArgs } = buildUpdateDbArgs(client, LOG)
+  assert.deepEqual(args.slice(args.indexOf('/UpdateDBCfg')), ['/UpdateDBCfg', '/Out', LOG])
+  assert.ok(args.includes(SECRET_DB))
+  assert.ok(!maskedArgs.includes(SECRET_DB))
+  const lower = args.map((a) => a.toLowerCase())
+  for (const forbidden of ['/loadconfigfromfiles', '/dumpconfigtofiles', '/loadcfg', '/restoreib', '/mergecfg', '/execute']) {
+    assert.ok(!lower.includes(forbidden), forbidden)
+  }
+  assert.ok(!lower.some((a) => a.startsWith('/configurationrepository')))
 })

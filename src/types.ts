@@ -20,6 +20,8 @@ export interface ClientConfig {
   dumpDir: string
   /** true: разрешено е `load_config` да презаписва основната конфигурация на тази база. */
   allowLoad?: boolean
+  /** true: разрешено е `update_db_config` да обновява конфигурацията на БД на тази база (/UpdateDBCfg). */
+  allowUpdateDb?: boolean
 }
 
 export interface DesignerConfig {
@@ -34,7 +36,7 @@ export interface DesignerConfig {
 
 export type DumpMode = 'incremental' | 'full'
 
-export type JobKind = 'repo_update' | 'dump_config' | 'update_and_dump' | 'load_config'
+export type JobKind = 'repo_update' | 'dump_config' | 'update_and_dump' | 'load_config' | 'update_db_config'
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timeout' | 'unknown'
 
@@ -56,7 +58,7 @@ export interface ErrorReason {
 }
 
 export interface JobStepRecord {
-  name: 'repo_update' | 'dump_config' | 'load_config'
+  name: 'repo_update' | 'dump_config' | 'load_config' | 'update_db_config'
   /** Изпълнената команда с маскирани пароли. */
   command: string
   startedAt?: string

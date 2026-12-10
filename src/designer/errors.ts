@@ -1,6 +1,6 @@
 import type { ErrorCode, ErrorReason } from '../types.js'
 
-export type Operation = 'repo_update' | 'dump_config' | 'load_config'
+export type Operation = 'repo_update' | 'dump_config' | 'load_config' | 'update_db_config'
 
 interface Rule {
   code: ErrorCode
@@ -146,7 +146,7 @@ export function judgeStep(exitCode: number | null, logText: string, operation: O
     }
   }
   if (operation !== 'dump_config') {
-    // Обновяването и зареждането нямат резултат на диска, по който да се провери, затова ред,
+    // Обновяването (от хранилище и на БД) и зареждането нямат резултат на диска, по който да се провери, затова ред,
     // започващ с „Грешка“/„Ошибка“, се приема за неуспех и при код 0.
     const line = logText
       .split(/\r?\n/)

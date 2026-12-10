@@ -3,9 +3,9 @@ import type { ClientConfig } from '../types.js'
 /**
  * Аргументите за `1cv8.exe DESIGNER` като масив (без shell) и маскирано копие за показване.
  *
- * Тук са САМО трите позволени операции: обновяване от хранилището, експорт във файлове и
- * зареждане от файлове. Нищо, което обновява конфигурацията на БД (/UpdateDBCfg) или записва
- * в хранилището, не се строи.
+ * Тук са САМО четирите позволени операции: обновяване от хранилището, експорт във файлове,
+ * зареждане от файлове и обновяване на конфигурацията на БД (/UpdateDBCfg, отделна команда).
+ * Нищо, което записва в хранилището, не се строи.
  */
 export interface DesignerCommand {
   args: string[]
@@ -101,6 +101,16 @@ export function buildLoadArgs(client: ClientConfig, sourceDir: string, logPath: 
   args.push('/LoadConfigFromFiles', sourceDir)
   if (listFile !== undefined) args.push('-listFile', listFile)
   args.push('-Format', 'Hierarchical')
+  return finish(args, logPath)
+}
+
+/**
+ * Обновяване на конфигурацията на БД (F7 в Конфигуратора): основната конфигурация става
+ * конфигурация на БД и таблиците се преструктурират. Само /UpdateDBCfg, без допълнителни ключове.
+ */
+export function buildUpdateDbArgs(client: ClientConfig, logPath: string): DesignerCommand {
+  const args = connectionArgs(client)
+  args.push('/UpdateDBCfg')
   return finish(args, logPath)
 }
 

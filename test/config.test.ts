@@ -201,3 +201,19 @@ test('allowLoad: друго освен true/false е грешка', () => {
     (e: unknown) => e instanceof ConfigError && /"allowLoad" трябва да е true или false/.test(e.message),
   )
 })
+
+test('allowUpdateDb: по подразбиране липсва; true се запазва; друго освен true/false е грешка', () => {
+  assert.equal(normalizeConfig(valid()).clients[0].allowUpdateDb, undefined)
+  const on = valid()
+  ;(on.clients[0] as any).allowUpdateDb = true
+  assert.equal(normalizeConfig(on).clients[0].allowUpdateDb, true)
+  const off = valid()
+  ;(off.clients[0] as any).allowUpdateDb = false
+  assert.equal(normalizeConfig(off).clients[0].allowUpdateDb, undefined)
+  const bad = valid()
+  ;(bad.clients[0] as any).allowUpdateDb = 1
+  assert.throws(
+    () => normalizeConfig(bad),
+    (e: unknown) => e instanceof ConfigError && /"allowUpdateDb" трябва да е true или false/.test(e.message),
+  )
+})

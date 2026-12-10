@@ -2,7 +2,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { resolvePlatformExe } from './config.js'
-import { buildDumpArgs, buildLoadArgs, buildRepoUpdateArgs, clientSecrets, type RepoUpdateOptions } from './designer/args.js'
+import {
+  buildDumpArgs,
+  buildLoadArgs,
+  buildRepoUpdateArgs,
+  buildUpdateDbArgs,
+  clientSecrets,
+  type RepoUpdateOptions,
+} from './designer/args.js'
 import { extractFormModules } from './dump/form-modules.js'
 import type { LoadList } from './dump/load-list.js'
 import { getDumpLock } from './dump/lock.js'
@@ -267,8 +274,8 @@ export function loadJob(config: DesignerConfig, client: ClientConfig, list?: Loa
         durationSeconds: Math.round((Date.now() - startedAt) / 1000),
         dbConfigUpdated: false,
         note: list
-          ? 'Изброените файлове са заредени в основната конфигурация. Изтрити обекти не се махат при частично зареждане. Конфигурацията на БД не е обновена — направете го от Конфигуратора.'
-          : 'Файловете са заредени в основната конфигурация. Конфигурацията на БД не е обновена — направете го от Конфигуратора.',
+          ? 'Изброените файлове са заредени в основната конфигурация. Изтрити обекти не се махат при частично зареждане. Конфигурацията на БД не е обновена — направете го с update_db_config или от Конфигуратора (F7).'
+          : 'Файловете са заредени в основната конфигурация. Конфигурацията на БД не е обновена — направете го с update_db_config или от Конфигуратора (F7).',
       })
     },
     onFailure: async (ctx) => {
@@ -279,6 +286,43 @@ export function loadJob(config: DesignerConfig, client: ClientConfig, list?: Loa
     },
   }
   return { ...baseSpec(config, client), kind: 'load_config', steps: [step] }
+}
+
+/**
+ * Обновяване на конфигурацията на БД (F7): основната конфигурация се прилага върху базата данни.
+ * Проверката за allowUpdateDb хвърля тук, преди да има задача, за да не се стартира нищо.
+ */
+export function updateDbJob(config: DesignerConfig, client: ClientConfig): JobSpec {
+  if (client.allowUpdateDb !== true) {
+    throw new Error(
+      `За клиент "${client.id}" обновяването на конфигурацията на БД не е разрешено. Добавете "allowUpdateDb": true за клиента в config.json.`,
+    )
+  }
+  const exe = resolvePlatformExe(config, client)
+  let startedAt = Date.now()
+  const step: StepSpec = {
+    name: 'update_db_config',
+    exe,
+    prepare: (_ctx, rawLog) => {
+      startedAt = Date.now()
+      return buildUpdateDbArgs(client, rawLog)
+    },
+    onSuccess: async (ctx) => {
+      ctx.setResult({
+        durationSeconds: Math.round((Date.now() - startedAt) / 1000),
+        dbConfigUpdated: true,
+        note: 'Конфигурацията на БД е обновена от основната конфигурация.',
+      })
+    },
+    onFailure: async (ctx) => {
+      if (ctx.job.status === 'cancelled' || ctx.job.status === 'timeout') {
+        ctx.warn(
+          'Обновяването на конфигурацията на БД е прекъснато по средата на преструктурирането. Отворете базата в Конфигуратора и проверете състоянието ѝ, преди да пуснете update_db_config отново.',
+        )
+      }
+    },
+  }
+  return { ...baseSpec(config, client), kind: 'update_db_config', steps: [step] }
 }
 
 /** Обновяване и експорт като една задача. Ако обновяването не успее, експортът не се пуска. */

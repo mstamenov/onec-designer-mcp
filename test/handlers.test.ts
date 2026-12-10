@@ -51,6 +51,7 @@ async function withServer(
       aliases: [],
       repository: undefined,
       allowLoad: true,
+      allowUpdateDb: true,
       dumpDir: join(root, 'dumps', 'gitbase'),
     }),
     ...extraClients(root),
@@ -96,7 +97,7 @@ const okDump = () => ({
   }),
 })
 
-test('инструментите са точно единадесетте; няма инструмент за произволна команда', () => {
+test('инструментите са точно дванадесетте; няма инструмент за произволна команда', () => {
   const names = toolDefinitions.map((t) => t.name)
   assert.deepEqual(names, [
     'list_clients',
@@ -105,6 +106,7 @@ test('инструментите са точно единадесетте; ня�
     'dump_config',
     'update_and_dump',
     'load_config',
+    'update_db_config',
     'job_status',
     'cancel_job',
     'list_objects',
@@ -129,9 +131,11 @@ test('list_clients и find_client: описват клиента без паро
       dumpDir: list.clients[0].dumpDir,
       lastDump: null,
       allowLoad: false,
+      allowUpdateDb: false,
     })
     assert.equal(list.clients[2].id, 'gitbase')
     assert.equal(list.clients[2].allowLoad, true)
+    assert.equal(list.clients[2].allowUpdateDb, true)
     assert.deepEqual(list.clients[1].infobase, { type: 'server', server: '1c-server', ref: 'SAMPLE' })
     assert.equal(list.clients[1].auth, 'os')
     assert.equal(list.clients[1].hasRepository, false)
@@ -513,6 +517,55 @@ test('load_config: клиентът се подава точно; приблиз
       const started = await call('load_config', { client: 'гит база' })
       assert.equal(started.client, 'gitbase')
       assert.equal((await waitFor(call, started.jobId)).status, 'succeeded')
+    },
+  )
+})
+
+test('update_db_config: само /UpdateDBCfg, без хранилище и без зареждане', async () => {
+  await withServer(
+    () => ({ log: 'Обновяването на конфигурацията завърши успешно\r\n' }),
+    async ({ call, calls }) => {
+      const started = await call('update_db_config', { client: 'gitbase' })
+      assert.equal(started.kind, 'update_db_config')
+      const status = await waitFor(call, started.jobId)
+      assert.equal(status.status, 'succeeded')
+      assert.equal(status.steps[0].name, 'update_db_config')
+      assert.equal(status.result.dbConfigUpdated, true)
+      assert.match(status.steps[0].command, /\/P \*\*\* /)
+      assert.equal(calls.length, 1)
+      const args = calls[0].args
+      assert.ok(args.includes('/UpdateDBCfg'))
+      assert.ok(!args.some((a) => /loadconfig|dumpconfig|configurationrepository|loadcfg|restoreib/i.test(a)))
+    },
+  )
+})
+
+test('update_db_config: без allowUpdateDb или с неточно име не стартира нищо', async () => {
+  await withServer(
+    () => ({}),
+    async ({ call, calls }) => {
+      assert.match((await call('update_db_config', { client: 'sample' })).error, /не е разрешено.*allowUpdateDb/)
+      assert.match((await call('update_db_config', { client: 'example' })).error, /не е разрешено/)
+      assert.match((await call('update_db_config', { client: 'гит' })).error, /точно/)
+      assert.match((await call('update_db_config', {})).error, /client/)
+      assert.equal(calls.length, 0)
+    },
+  )
+})
+
+test('update_db_config: грешка в лога при код 0 е неуспех; отказ предупреждава за състоянието на базата', async () => {
+  await withServer(
+    (_args, index) => (index === 0 ? { log: 'Грешка при обновяване на конфигурацията на базата данни\r\n' } : { hang: true }),
+    async ({ call }) => {
+      const failed = await waitFor(call, (await call('update_db_config', { client: 'gitbase' })).jobId)
+      assert.equal(failed.status, 'failed')
+      assert.equal(failed.errorReason.code, 'unknown_error')
+
+      const second = await call('update_db_config', { client: 'gitbase' })
+      await call('cancel_job', { jobId: second.jobId })
+      const cancelled = await waitFor(call, second.jobId)
+      assert.equal(cancelled.status, 'cancelled')
+      assert.match(cancelled.warnings.join(' '), /прекъснато/)
     },
   )
 })
