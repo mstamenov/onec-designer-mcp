@@ -92,10 +92,15 @@ export function buildDumpArgs(client: ClientConfig, targetDir: string, logPath: 
   return finish(args, logPath)
 }
 
-/** Зареждане на файловете от `sourceDir` в основната конфигурация. Без /UpdateDBCfg. */
-export function buildLoadArgs(client: ClientConfig, sourceDir: string, logPath: string): DesignerCommand {
+/**
+ * Зареждане на файловете от `sourceDir` в основната конфигурация. Без /UpdateDBCfg.
+ * С `listFile` (текстов файл със списък пътища) се зареждат само изброените файлове.
+ */
+export function buildLoadArgs(client: ClientConfig, sourceDir: string, logPath: string, listFile?: string): DesignerCommand {
   const args = connectionArgs(client)
-  args.push('/LoadConfigFromFiles', sourceDir, '-Format', 'Hierarchical')
+  args.push('/LoadConfigFromFiles', sourceDir)
+  if (listFile !== undefined) args.push('-listFile', listFile)
+  args.push('-Format', 'Hierarchical')
   return finish(args, logPath)
 }
 

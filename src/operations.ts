@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { resolvePlatformExe } from './config.js'
 import { buildDumpArgs, buildLoadArgs, buildRepoUpdateArgs, clientSecrets, type RepoUpdateOptions } from './designer/args.js'
 import { extractFormModules } from './dump/form-modules.js'
+import type { LoadList } from './dump/load-list.js'
 import { getDumpLock } from './dump/lock.js'
 import { StepError, type JobSpec, type StepSpec } from './jobs.js'
 import { DUMP_META_FILE, type ClientConfig, type DesignerConfig, type DumpMeta, type DumpMode } from './types.js'
@@ -213,11 +214,8 @@ export function dumpJob(config: DesignerConfig, client: ClientConfig, mode: Dump
   return { ...baseSpec(config, client), kind: 'dump_config', steps: [dumpStep(config, client, exe, mode, false)] }
 }
 
-/**
- * Зареждане на файловете от dumpDir в основната конфигурация на базата. Конфигурацията на БД не се обновява.
- * Трите проверки хвърлят тук, преди да има задача, за да не се стартира нищо.
- */
-export function loadJob(config: DesignerConfig, client: ClientConfig): JobSpec {
+/** Трите проверки преди зареждане от файлове. Хвърлят, преди да има задача, за да не се стартира нищо. */
+export function assertLoadAllowed(client: ClientConfig): void {
   if (client.allowLoad !== true) {
     throw new Error(
       `За клиент "${client.id}" зареждането от файлове не е разрешено. Добавете "allowLoad": true за клиента в config.json.`,
@@ -232,24 +230,49 @@ export function loadJob(config: DesignerConfig, client: ClientConfig): JobSpec {
   if (!existsSync(join(dumpDir, 'Configuration.xml'))) {
     throw new Error(`В ${dumpDir} няма Configuration.xml; няма какво да се зареди.`)
   }
+}
+
+/**
+ * Зареждане на файловете от dumpDir в основната конфигурация на базата. Конфигурацията на БД не се обновява.
+ * Без `list` зареждането е пълно; с `list` се зареждат само файловете от него (-listFile).
+ */
+export function loadJob(config: DesignerConfig, client: ClientConfig, list?: LoadList): JobSpec {
+  assertLoadAllowed(client)
+  if (list && list.files.length === 0) throw new Error('Списъкът с файлове за зареждане е празен.')
+  const { dumpDir } = client
   const exe = resolvePlatformExe(config, client)
   let startedAt = Date.now()
+  let listFile: string | null = null
+  const removeListFile = () => {
+    if (listFile) rmSync(listFile, { force: true })
+    listFile = null
+  }
   const step: StepSpec = {
     name: 'load_config',
     exe,
-    prepare: (_ctx, rawLog) => {
+    prepare: (ctx, rawLog) => {
       startedAt = Date.now()
-      return buildLoadArgs(client, dumpDir, rawLog)
+      if (!list) return buildLoadArgs(client, dumpDir, rawLog)
+      // Временният списък е до лога на задачата: UTF-8 без BOM, по един пълен път на ред.
+      listFile = join(dirname(rawLog), `${ctx.job.id}.load-list.txt`)
+      writeFileSync(listFile, list.files.map((f) => join(dumpDir, f)).join('\r\n') + '\r\n', 'utf-8')
+      return buildLoadArgs(client, dumpDir, rawLog, listFile)
     },
     onSuccess: async (ctx) => {
+      removeListFile()
       ctx.setResult({
         dumpDir,
+        partial: !!list,
+        ...(list ? { filesLoaded: list.files.length } : {}),
         durationSeconds: Math.round((Date.now() - startedAt) / 1000),
         dbConfigUpdated: false,
-        note: 'Файловете са заредени в основната конфигурация. Конфигурацията на БД не е обновена — направете го от Конфигуратора.',
+        note: list
+          ? 'Изброените файлове са заредени в основната конфигурация. Изтрити обекти не се махат при частично зареждане. Конфигурацията на БД не е обновена — направете го от Конфигуратора.'
+          : 'Файловете са заредени в основната конфигурация. Конфигурацията на БД не е обновена — направете го от Конфигуратора.',
       })
     },
     onFailure: async (ctx) => {
+      removeListFile()
       if (ctx.job.status === 'cancelled' || ctx.job.status === 'timeout') {
         ctx.warn('Зареждането е прекъснато; основната конфигурация на базата може да е заредена частично. Пуснете load_config отново.')
       }

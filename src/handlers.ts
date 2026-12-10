@@ -2,13 +2,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { findClients, loadConfig, requireClient } from './config.js'
 import { clientSecrets, redact } from './designer/args.js'
+import { buildLoadList, type LoadList } from './dump/load-list.js'
 import { getDumpLock } from './dump/lock.js'
 import { parseConfigurationObjects, resolveType } from './dump/objects.js'
 import { readDumpObject } from './dump/read.js'
 import { resolveInside } from './dump/safe-path.js'
 import { DEFAULT_MAX_RESULTS, searchDump } from './dump/search.js'
 import { ClientBusyError, JobManager, type JobManagerOptions } from './jobs.js'
-import { dumpJob, loadJob, readDumpMeta, repoUpdateJob, updateAndDumpJob } from './operations.js'
+import { assertLoadAllowed, dumpJob, loadJob, readDumpMeta, repoUpdateJob, updateAndDumpJob } from './operations.js'
 import type { ClientConfig, DesignerConfig, DumpMode, JobRecord } from './types.js'
 
 type Args = Record<string, unknown>
@@ -178,8 +179,37 @@ export async function handleLoadConfig(args: Args): Promise<string> {
       `За load_config клиентът се подава точно (id, име или alias). "${args.client}" съвпада само приблизително с "${client.id}".`,
     )
   }
-  const job = await getManager(config).start(loadJob(config, client))
-  return started(job, { dumpDir: client.dumpDir })
+  assertLoadAllowed(client)
+
+  let list: LoadList | undefined
+  if (args.files !== undefined && args.files !== null) {
+    if (!Array.isArray(args.files) || !args.files.every((f) => typeof f === 'string' && f.trim())) {
+      throw new Error('"files" трябва да е списък от пътища (низове) спрямо dumpDir')
+    }
+    if (args.files.length === 0) {
+      throw new Error('"files" е празен списък. За пълно зареждане пропуснете параметъра.')
+    }
+    list = buildLoadList(client.dumpDir, args.files as string[])
+    if (list.files.length === 0) {
+      return json({
+        error: 'От подадените "files" не остана нито един файл за зареждане.',
+        ...(list.missing.length ? { missing: list.missing } : {}),
+        ...(list.ignored.length ? { ignored: list.ignored } : {}),
+      })
+    }
+  }
+
+  const job = await getManager(config).start(loadJob(config, client, list))
+  if (!list) return started(job, { dumpDir: client.dumpDir, partial: false })
+  const extra: Record<string, unknown> = { dumpDir: client.dumpDir, partial: true, files: list.files }
+  if (list.added.length) extra.addedForForms = list.added
+  if (list.ignored.length) extra.ignored = list.ignored
+  if (list.missing.length) {
+    extra.missing = list.missing
+    extra.note =
+      'Файловете в missing ги няма в dumpDir и са пропуснати. Ако са изтрити обекти: частичното зареждане не ги маха от базата — за това пуснете пълно зареждане (без files).'
+  }
+  return started(job, extra)
 }
 
 function requireJob(config: DesignerConfig, args: Args): JobRecord {
@@ -385,10 +415,18 @@ export const toolDefinitions = [
   {
     name: 'load_config',
     description:
-      'Зарежда конфигурацията от файловете в dumpDir в основната конфигурация на базата (/LoadConfigFromFiles) — обратното на dump_config. Презаписва конфигурацията в базата. Не обновява конфигурацията на БД и не пише в хранилище. Само за клиенти с allowLoad: true и без repository. Стартира задача и връща jobId.',
+      'Зарежда конфигурацията от файловете в dumpDir в основната конфигурация на базата (/LoadConfigFromFiles) — обратното на dump_config. Презаписва конфигурацията в базата. Без files зареждането е пълно; с files се зареждат само изброените файлове (-listFile), напр. променените по git status / git diff --name-only. Не обновява конфигурацията на БД и не пише в хранилище. Само за клиенти с allowLoad: true и без repository. Стартира задача и връща jobId.',
     inputSchema: {
       type: 'object',
-      properties: { client: clientParam },
+      properties: {
+        client: clientParam,
+        files: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'По избор: пътища спрямо dumpDir (файлове или папки) — зареждат се само те. За всяка форма автоматично се добавят XML на обекта-собственик и всички файлове на формата. Липсващите (изтрити) файлове се пропускат и се връщат в missing; изтриване на обект минава само с пълно зареждане.',
+        },
+      },
       required: ['client'],
     },
   },

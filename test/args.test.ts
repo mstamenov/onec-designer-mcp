@@ -149,3 +149,17 @@ test('load: /LoadConfigFromFiles с папката и формат Hierarchical,
   }
   assert.ok(!lower.some((a) => a.startsWith('/configurationrepository')))
 })
+
+test('load със списък: -listFile е между папката и -Format', () => {
+  const { args } = buildLoadArgs(client, 'D:\\1C\\dumps\\база\\src', LOG, 'D:\\work\\logs\\x.load-list.txt')
+  assert.deepEqual(args.slice(args.indexOf('/LoadConfigFromFiles')), [
+    '/LoadConfigFromFiles',
+    'D:\\1C\\dumps\\база\\src',
+    '-listFile',
+    'D:\\work\\logs\\x.load-list.txt',
+    '-Format',
+    'Hierarchical',
+    '/Out',
+    LOG,
+  ])
+})

@@ -3,6 +3,9 @@ import { isAbsolute, relative, resolve, sep } from 'node:path'
 
 export class PathError extends Error {}
 
+/** Пътят е допустим, но такъв файл няма. */
+export class MissingPathError extends PathError {}
+
 /** true, ако `child` е `parent` или е вътре в него (Windows: без значение от регистъра). */
 export function isInside(parent: string, child: string): boolean {
   const norm = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p)
@@ -43,7 +46,7 @@ export function resolveInside(root: string, relPath: string): string {
   try {
     real = realpathSync(candidate)
   } catch {
-    throw new PathError(`Няма такъв файл в експорта: ${cleaned}`)
+    throw new MissingPathError(`Няма такъв файл в експорта: ${cleaned}`)
   }
   // realpath следва symlink-ове и junction-и: ако целта е навън, отказваме.
   if (!isInside(realRoot, real)) throw new PathError('Пътят води извън папката на експорта')

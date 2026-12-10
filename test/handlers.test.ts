@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isErrorPayload, setJobManagerOptions, toolDefinitions, toolHandlers } from '../src/handlers.js'
 import {
@@ -349,6 +349,88 @@ test('load_config: зарежда от dumpDir, без обновяване на
       const args = calls[0].args
       assert.equal(args[args.indexOf('/LoadConfigFromFiles') + 1], join(root, 'dumps', 'gitbase'))
       assert.ok(!args.some((a) => /updatedbcfg|configurationrepository/i.test(a)))
+    },
+  )
+})
+
+test('load_config с files: -listFile със списък от пълни пътища, формата е допълнена', async () => {
+  let listPath = ''
+  let listText = ''
+  await withServer(
+    (args) => {
+      listPath = args[args.indexOf('-listFile') + 1]
+      listText = readFileSync(listPath, 'utf-8')
+      return { log: 'Готово\r\n' }
+    },
+    async ({ root, call, calls }) => {
+      const dumpDir = join(root, 'dumps', 'gitbase')
+      writeTree(
+        dumpDir,
+        dumpFiles({
+          'Catalogs/Контрагенти.xml': '<x/>',
+          'Catalogs/Контрагенти/Forms/ФормаЕлемент.xml': '<x/>',
+          'Catalogs/Контрагенти/Forms/ФормаЕлемент/Ext/Form.xml': '<x/>',
+          'Catalogs/Контрагенти/Forms/ФормаЕлемент/Ext/Form/Module.bsl': MODULE,
+          'CommonModules/Общи/Ext/Module.bsl': MODULE,
+        }),
+      )
+      const started = await call('load_config', {
+        client: 'gitbase',
+        files: ['CommonModules/Общи/Ext/Module.bsl', 'Catalogs/Контрагенти/Forms/ФормаЕлемент/Ext/Form/Module.bsl', 'Catalogs/Изтрит.xml'],
+      })
+      assert.equal(started.partial, true)
+      assert.equal(started.files.length, 5)
+      assert.deepEqual([...started.addedForForms].sort(), [
+        'Catalogs/Контрагенти.xml',
+        'Catalogs/Контрагенти/Forms/ФормаЕлемент.xml',
+        'Catalogs/Контрагенти/Forms/ФормаЕлемент/Ext/Form.xml',
+      ])
+      assert.deepEqual(started.missing, ['Catalogs/Изтрит.xml'])
+      assert.match(started.note, /пълно зареждане/)
+
+      const status = await waitFor(call, started.jobId)
+      assert.equal(status.status, 'succeeded')
+      assert.equal(status.result.partial, true)
+      assert.equal(status.result.filesLoaded, 5)
+      assert.equal(status.result.dbConfigUpdated, false)
+
+      const args = calls[0].args
+      assert.deepEqual(args.slice(args.indexOf('/LoadConfigFromFiles'), args.indexOf('/Out')), [
+        '/LoadConfigFromFiles',
+        dumpDir,
+        '-listFile',
+        listPath,
+        '-Format',
+        'Hierarchical',
+      ])
+      assert.ok(!listText.startsWith('\uFEFF'))
+      assert.deepEqual(
+        listText.trim().split('\r\n'),
+        started.files.map((f: string) => join(dumpDir, f)),
+      )
+      // Временният списък се маха след задачата.
+      assert.equal(existsSync(listPath), false)
+    },
+  )
+})
+
+test('load_config с files: невалиден или безполезен списък не стартира нищо', async () => {
+  await withServer(
+    () => ({}),
+    async ({ root, call, calls }) => {
+      writeTree(join(root, 'dumps', 'gitbase'), dumpFiles())
+      writeTree(join(root, 'dumps', 'sample'), dumpFiles())
+      assert.match((await call('load_config', { client: 'gitbase', files: 'Configuration.xml' })).error, /списък/)
+      assert.match((await call('load_config', { client: 'gitbase', files: [] })).error, /празен/)
+      assert.match((await call('load_config', { client: 'gitbase', files: ['Configuration.xml', 5] })).error, /списък/)
+      assert.match((await call('load_config', { client: 'gitbase', files: ['..\\sample\\Configuration.xml'] })).error, /\.\./)
+      const nothing = await call('load_config', { client: 'gitbase', files: ['Catalogs/Няма.xml', 'ConfigDumpInfo.xml'] })
+      assert.match(nothing.error, /нито един файл/)
+      assert.deepEqual(nothing.missing, ['Catalogs/Няма.xml'])
+      assert.equal(nothing.ignored[0].path, 'ConfigDumpInfo.xml')
+      // Проверката за allowLoad е преди списъка.
+      assert.match((await call('load_config', { client: 'sample', files: ['Configuration.xml'] })).error, /не е разрешено/)
+      assert.equal(calls.length, 0)
     },
   )
 })
