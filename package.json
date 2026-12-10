@@ -1,0 +1,30 @@
+{
+  "name": "onec-designer-mcp",
+  "version": "0.1.0",
+  "description": "MCP сървър за 1С:Предприятие 8.3: обновяване от хранилище, експорт на конфигурацията във файлове и зареждане от файлове през Конфигуратора в пакетен режим",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "onec-designer-mcp": "dist/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "node --import tsx src/index.ts",
+    "test": "node --import tsx --test --test-timeout=60000 test/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "fast-xml-parser": "^5.10.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.4.0"
+  }
+}

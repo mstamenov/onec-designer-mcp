@@ -1,0 +1,43 @@
+{
+  "platformDirs": [
+    "C:\\Program Files\\1cv8",
+    "C:\\Program Files (x86)\\1cv8"
+  ],
+  "workDir": "C:\\1C\\onec-designer",
+  "defaultTimeoutMinutes": 30,
+  "clients": [
+    {
+      "id": "example-repo",
+      "name": "Примерен клиент с хранилище",
+      "aliases": ["Примерен клиент ЕООД"],
+      "platformVersion": "8.3.25.1286",
+      "infobase": { "file": "C:\\Bases\\ExampleRepo" },
+      "auth": { "user": "Admin", "password": "CHANGE_ME" },
+      "repository": {
+        "path": "tcp://repo-server/ExampleRepo",
+        "user": "RepoUser",
+        "password": "CHANGE_ME"
+      },
+      "dumpDir": "C:\\1C\\dumps\\example-repo\\src"
+    },
+    {
+      "id": "example-server",
+      "name": "Пример със сървърна база",
+      "aliases": [],
+      "platformVersion": "8.3.22.1709",
+      "infobase": { "server": "1c-server", "ref": "EXAMPLE_BASE" },
+      "auth": { "os": true },
+      "dumpDir": "C:\\1C\\dumps\\example-server\\src"
+    },
+    {
+      "id": "example-git",
+      "name": "Пример с база, която се пълни от Git",
+      "aliases": [],
+      "platformVersion": "8.3.25.1286",
+      "infobase": { "file": "C:\\Bases\\ExampleGit" },
+      "auth": { "user": "Admin", "password": "CHANGE_ME" },
+      "dumpDir": "C:\\1C\\dumps\\example-git\\src",
+      "allowLoad": true
+    }
+  ]
+}
