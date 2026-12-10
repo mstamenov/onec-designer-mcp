@@ -141,6 +141,12 @@ function normalizeClient(raw: unknown, index: number, hasPlatformPath: boolean, 
     if (typeof raw.allowLoad !== 'boolean') throw new ConfigError(`${where}: "allowLoad" трябва да е true или false`)
     if (raw.allowLoad) client.allowLoad = true
   }
+  if (raw.webUrl !== undefined && raw.webUrl !== null && raw.webUrl !== '') {
+    if (typeof raw.webUrl !== 'string' || !/^https?:\/\/\S+$/i.test(raw.webUrl.trim())) {
+      throw new ConfigError(`${where}: "webUrl" трябва да е адрес, започващ с http:// или https://`)
+    }
+    client.webUrl = raw.webUrl.trim()
+  }
   if (raw.allowUpdateDb !== undefined) {
     if (typeof raw.allowUpdateDb !== 'boolean') throw new ConfigError(`${where}: "allowUpdateDb" трябва да е true или false`)
     if (raw.allowUpdateDb) client.allowUpdateDb = true
@@ -225,7 +231,7 @@ function normalizeName(s: string): string {
 
 export interface ClientMatch {
   client: ClientConfig
-  matchedBy: 'id' | 'name' | 'alias'
+  matchedBy: 'id' | 'name' | 'alias' | 'infobase'
   exact: boolean
 }
 
@@ -253,6 +259,35 @@ export function findClients(config: DesignerConfig, query: string): ClientMatch[
     if (hitPartial) partial.push({ client, matchedBy: hitPartial[1], exact: false })
   }
   return exact.length ? exact : partial
+}
+
+/** Името на базата: Ref при сървърна база, последната папка от пътя при файлова. */
+export function infobaseName(client: ClientConfig): string {
+  if ('file' in client.infobase) return client.infobase.file.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+  return client.infobase.ref
+}
+
+/**
+ * Като findClients, но търси и по името на базата. Само за справки (напр. адреса на уеб приложението):
+ * параметърът `client` на операциите върху базата не приема име на база.
+ */
+export function findClientsOrBases(config: DesignerConfig, query: string): ClientMatch[] {
+  const q = normalizeName(query)
+  if (!q) return []
+  const byClient = findClients(config, query)
+  const found = new Map<string, ClientMatch>()
+  for (const m of byClient) found.set(m.client.id, m)
+  for (const client of config.clients) {
+    const n = normalizeName(infobaseName(client))
+    if (!n) continue
+    const exact = n === q
+    if (!exact && !(n.includes(q) || q.includes(n))) continue
+    const existing = found.get(client.id)
+    if (!existing || (exact && !existing.exact)) found.set(client.id, { client, matchedBy: 'infobase', exact })
+  }
+  const all = [...found.values()]
+  const exactOnes = all.filter((m) => m.exact)
+  return exactOnes.length ? exactOnes : all
 }
 
 /** Клиентът за параметъра `client` на инструментите: id, име или alias, но само при еднозначно съвпадение. */

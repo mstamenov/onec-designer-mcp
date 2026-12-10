@@ -217,3 +217,21 @@ test('allowUpdateDb: по подразбиране липсва; true се за�
     (e: unknown) => e instanceof ConfigError && /"allowUpdateDb" трябва да е true или false/.test(e.message),
   )
 })
+
+test('webUrl: по избор; празно се пропуска; приема само http/https', () => {
+  assert.equal(normalizeConfig(valid()).clients[0].webUrl, undefined)
+  const on = valid()
+  ;(on.clients[0] as any).webUrl = ' http://localhost:8088/Base '
+  assert.equal(normalizeConfig(on).clients[0].webUrl, 'http://localhost:8088/Base')
+  const empty = valid()
+  ;(empty.clients[0] as any).webUrl = ''
+  assert.equal(normalizeConfig(empty).clients[0].webUrl, undefined)
+  for (const value of ['localhost:8088/Base', 'file:///C:/x', 5]) {
+    const bad = valid()
+    ;(bad.clients[0] as any).webUrl = value
+    assert.throws(
+      () => normalizeConfig(bad),
+      (e: unknown) => e instanceof ConfigError && /"webUrl" трябва да е адрес/.test(e.message),
+    )
+  }
+})

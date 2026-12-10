@@ -89,6 +89,7 @@ npm run build
 | `auth` | `{ "user": "...", "password": "..." }` (`/N`, `/P`) или `{ "os": true }` (`/WA+`). Паролата може да липсва. По избор. |
 | `repository` | `path`, `user`, `password` на хранилището. По избор; без него `repo_update` и `update_and_dump` връщат грешка. |
 | `dumpDir` | Папката на експорта. `search_config`, `list_objects` и `read_object` работят само вътре в нея. От нея чете и `load_config`. Ако експортът се държи в Git, посочете подпапка на работното копие, напр. `...\src`. |
+| `webUrl` | Адресът, на който е публикувано уеб приложението на базата, напр. `http://localhost:8088/Base`. По избор; връща се от `get_web_url`, `list_clients` и `find_client`. |
 | `allowLoad` | `true` разрешава `load_config` да презаписва основната конфигурация на тази база. По избор; по подразбиране е забранено. Не се комбинира с `repository`: клиент с хранилище не се зарежда от файлове. |
 | `allowUpdateDb` | `true` разрешава `update_db_config` да обновява конфигурацията на БД на тази база (`/UpdateDBCfg`, F7 в Конфигуратора). По избор; по подразбиране е забранено. |
 
@@ -96,8 +97,9 @@ npm run build
 
 | Инструмент | Параметри | Какво прави |
 |---|---|---|
-| `list_clients` | – | id, име, aliases, вид на базата, версия на платформата, има ли хранилище, `dumpDir`, последен експорт, `allowLoad`, `allowUpdateDb`. |
+| `list_clients` | – | id, име, aliases, вид на базата, версия на платформата, има ли хранилище, `dumpDir`, последен експорт, `webUrl`, `allowLoad`, `allowUpdateDb`. |
 | `find_client` | `name` | Намира клиент по id, име или alias, без значение от главни/малки букви. |
+| `get_web_url` | `name` | Адресът на уеб приложението (`webUrl`) по id, име или alias на клиента, или по името на базата (`ref` при сървърна база, последната папка от пътя при файлова). `webUrl: null`, ако не е описан. |
 | `repo_update` | `client`, `version?`, `revised?` | `/ConfigurationRepositoryUpdateCfg -force` (+ `-v`, `-revised`). Връща `jobId`. |
 | `dump_config` | `client`, `mode`, `skipRepoUpdate?` | `/DumpConfigToFiles -Format Hierarchical`, `mode` е `incremental` или `full`. Ако клиентът има хранилище, първо обновява от него. Връща `jobId`. |
 | `update_and_dump` | `client`, `mode?` | Обновяване и експорт като една задача. Връща грешка, ако клиентът няма хранилище. |

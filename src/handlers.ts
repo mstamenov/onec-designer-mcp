@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { findClients, loadConfig, requireClient } from './config.js'
+import { findClients, findClientsOrBases, infobaseName, loadConfig, requireClient } from './config.js'
 import { clientSecrets, redact } from './designer/args.js'
 import { buildLoadList, type LoadList } from './dump/load-list.js'
 import { getDumpLock } from './dump/lock.js'
@@ -64,6 +64,7 @@ function describeClient(client: ClientConfig): Record<string, unknown> {
           repositoryVersion: meta.repositoryVersion,
         }
       : null,
+    webUrl: client.webUrl ?? null,
     allowLoad: client.allowLoad === true,
     allowUpdateDb: client.allowUpdateDb === true,
   }
@@ -131,6 +132,27 @@ export function handleFindClient(args: Args): string {
     found: matches.length,
     matches: matches.map((m) => ({ ...describeClient(m.client), matchedBy: m.matchedBy, exact: m.exact })),
   })
+}
+
+export function handleGetWebUrl(args: Args): string {
+  const config = loadConfig()
+  if (typeof args.name !== 'string' || !args.name.trim()) throw new Error('Параметърът "name" е задължителен')
+  const matches = findClientsOrBases(config, args.name)
+  const out: Record<string, unknown> = {
+    query: args.name,
+    found: matches.length,
+    matches: matches.map((m) => ({
+      id: m.client.id,
+      name: m.client.name,
+      infobase: infobaseName(m.client),
+      webUrl: m.client.webUrl ?? null,
+      matchedBy: m.matchedBy,
+      exact: m.exact,
+    })),
+  }
+  if (!matches.length) out.note = `Няма клиент или база "${args.name}". Налични: ${config.clients.map((c) => c.id).join(', ') || '(няма)'}`
+  else if (matches.every((m) => !m.client.webUrl)) out.note = 'За този клиент няма описан адрес на уеб приложението (webUrl) в config.json.'
+  return json(out)
 }
 
 export async function handleRepoUpdate(args: Args): Promise<string> {
@@ -348,6 +370,7 @@ function safe(handler: (args: Args) => Promise<string> | string): (args: Args) =
 export const toolHandlers: Record<string, (args: Args) => Promise<string>> = {
   list_clients: safe(handleListClients),
   find_client: safe(handleFindClient),
+  get_web_url: safe(handleGetWebUrl),
   repo_update: safe(handleRepoUpdate),
   dump_config: safe(handleDumpConfig),
   update_and_dump: safe(handleUpdateAndDump),
@@ -366,7 +389,7 @@ export const toolDefinitions = [
   {
     name: 'list_clients',
     description:
-      'Списък на клиентите от конфигурацията: id, име, aliases, вид на базата, версия на платформата, има ли хранилище, dumpDir, дата на последния експорт и разрешено ли е зареждане от файлове (allowLoad) и обновяване на конфигурацията на БД (allowUpdateDb). Без пароли.',
+      'Списък на клиентите от конфигурацията: id, име, aliases, вид на базата, версия на платформата, има ли хранилище, dumpDir, адрес на уеб приложението (webUrl), дата на последния експорт и разрешено ли е зареждане от файлове (allowLoad) и обновяване на конфигурацията на БД (allowUpdateDb). Без пароли.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -375,6 +398,16 @@ export const toolDefinitions = [
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string', description: 'Име, alias или id на клиента' } },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'get_web_url',
+    description:
+      'Адресът, на който е публикувано уеб приложението на базата (webUrl от конфигурацията), по име на клиента (id, име, alias) или по име на базата. Връща webUrl: null, ако адресът не е описан.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'Име, alias или id на клиента, или името на базата' } },
       required: ['name'],
     },
   },

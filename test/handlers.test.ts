@@ -52,6 +52,8 @@ async function withServer(
       repository: undefined,
       allowLoad: true,
       allowUpdateDb: true,
+      infobase: { file: 'D:\\Bases\\Git_Base' },
+      webUrl: 'http://localhost:8088/GitTest',
       dumpDir: join(root, 'dumps', 'gitbase'),
     }),
     ...extraClients(root),
@@ -97,11 +99,12 @@ const okDump = () => ({
   }),
 })
 
-test('инструментите са точно дванадесетте; няма инструмент за произволна команда', () => {
+test('инструментите са точно тринадесетте; няма инструмент за произволна команда', () => {
   const names = toolDefinitions.map((t) => t.name)
   assert.deepEqual(names, [
     'list_clients',
     'find_client',
+    'get_web_url',
     'repo_update',
     'dump_config',
     'update_and_dump',
@@ -130,6 +133,7 @@ test('list_clients и find_client: описват клиента без паро
       hasRepository: true,
       dumpDir: list.clients[0].dumpDir,
       lastDump: null,
+      webUrl: null,
       allowLoad: false,
       allowUpdateDb: false,
     })
@@ -566,6 +570,37 @@ test('update_db_config: грешка в лога при код 0 е неуспе
       const cancelled = await waitFor(call, second.jobId)
       assert.equal(cancelled.status, 'cancelled')
       assert.match(cancelled.warnings.join(' '), /прекъснато/)
+    },
+  )
+})
+
+test('get_web_url: по клиент или по име на базата; без адрес връща null с бележка', async () => {
+  await withServer(
+    () => ({}),
+    async ({ call, calls }) => {
+      const byId = await call('get_web_url', { name: 'gitbase' })
+      assert.equal(byId.found, 1)
+      assert.equal(byId.matches[0].webUrl, 'http://localhost:8088/GitTest')
+      assert.equal(byId.matches[0].matchedBy, 'id')
+
+      const byName = await call('get_web_url', { name: 'гит база' })
+      assert.equal(byName.matches[0].webUrl, 'http://localhost:8088/GitTest')
+
+      const byBase = await call('get_web_url', { name: 'git_base' })
+      assert.equal(byBase.found, 1)
+      assert.equal(byBase.matches[0].id, 'gitbase')
+      assert.equal(byBase.matches[0].matchedBy, 'infobase')
+      assert.equal(byBase.matches[0].exact, true)
+
+      const serverBase = await call('get_web_url', { name: 'SAMPLE' })
+      assert.equal(serverBase.matches[0].id, 'sample')
+      assert.equal(serverBase.matches[0].webUrl, null)
+      assert.match(serverBase.note, /няма описан адрес/)
+
+      assert.equal((await call('get_web_url', { name: 'несъществуващ' })).found, 0)
+      assert.match((await call('get_web_url', {})).error, /name/)
+      assert.equal((await call('list_clients')).clients[2].webUrl, 'http://localhost:8088/GitTest')
+      assert.equal(calls.length, 0)
     },
   )
 })

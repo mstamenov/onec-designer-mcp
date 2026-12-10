@@ -20,6 +20,8 @@ export interface ClientConfig {
   dumpDir: string
   /** true: разрешено е `load_config` да презаписва основната конфигурация на тази база. */
   allowLoad?: boolean
+  /** Адресът, на който е публикувано уеб приложението на базата, напр. http://localhost:8088/Base. */
+  webUrl?: string
   /** true: разрешено е `update_db_config` да обновява конфигурацията на БД на тази база (/UpdateDBCfg). */
   allowUpdateDb?: boolean
 }
